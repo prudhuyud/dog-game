@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+<title>Собака против котов</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#8fd0ff;font-family:"Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;touch-action:none}
+canvas{position:fixed;inset:0;display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#hud{position:fixed;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;font-size:22px;font-weight:700;color:#fff;text-shadow:0 2px 4px #0008;pointer-events:none}
+#screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0006}
+.card{background:#fff8ee;border-radius:18px;padding:26px 36px;text-align:center;max-width:min(440px,88vw);color:#3a2a1e;box-shadow:0 10px 40px #0006}
+h1{margin:0 0 8px;font-size:32px}p{margin:8px 0;line-height:1.5}
+button{font:700 20px "Segoe UI",sans-serif;margin-top:12px;padding:11px 34px;border:0;border-radius:12px;background:#8a5a2b;color:#fff;cursor:pointer}
+.pop{position:fixed;transform:translate(-50%,-50%);font-weight:800;font-size:26px;color:#fff;text-shadow:0 2px 0 #5a3310,0 0 6px #0009;pointer-events:none;animation:up .9s forwards;white-space:nowrap}
+@keyframes up{to{margin-top:-70px;opacity:0}}
+.tb{position:fixed;display:none;margin:0;padding:0;background:#0005;border:2px solid #fff9;color:#fff;border-radius:50%;touch-action:none}
+.mv{bottom:calc(16px + env(safe-area-inset-bottom));width:76px;height:76px;font-size:30px}
+#l{left:calc(16px + env(safe-area-inset-left))}#r{right:calc(16px + env(safe-area-inset-right))}
+.sm{top:calc(48px + env(safe-area-inset-top));width:44px;height:44px;font-size:18px}
+#pa{right:calc(12px + env(safe-area-inset-right))}#so{right:calc(64px + env(safe-area-inset-right))}
+.touch .tb{display:block}
+#screen{z-index:2}.card{max-height:92%;overflow:auto;touch-action:pan-y;box-sizing:border-box}
+#hud{top:calc(12px + env(safe-area-inset-top))}
+.k{display:inline}.t{display:none}.touch .k{display:none}.touch .t{display:inline}
+@media (max-width:520px){#hud{font-size:17px}h1{font-size:24px}}
+@media (max-height:500px){.card{padding:12px 24px;font-size:14px}h1{font-size:22px}p{margin:4px 0}button{margin-top:6px}}
+#info{position:fixed;top:calc(44px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 4px #000a;pointer-events:none}
+#bar{display:none;margin:4px auto;width:min(320px,55vw);height:14px;border:2px solid #fff;border-radius:8px;background:#0007;overflow:hidden}#hp{height:100%;background:#e8362f}
+#again{display:none;background:none;color:#8a5a2b;font-size:16px;margin:6px auto 0;text-decoration:underline}
+.banner{top:38%!important;font-size:30px;animation-duration:2s!important}
+@media (max-width:520px){#info{top:calc(96px + env(safe-area-inset-top));font-size:16px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="score"></span><span id="time"></span><span id="best"></span></div>
+<button class="tb mv" id="l" aria-label="Влево">◀</button><button class="tb mv" id="r" aria-label="Вправо">▶</button>
+<button class="tb sm" id="so" aria-label="Звук">🔊</button><button class="tb sm" id="pa" aria-label="Пауза">⏸</button>
+<div id="info"><div id="goal"></div><div id="bar"><div id="hp"></div></div></div>
+<div id="screen"><div class="card">
+<h1>🐕 Собака против котов 🐈</h1>
+<div id="msg"><p>Маленькая чёрная собака вышла на охоту.<br>Коты гуляют по двору. Ну, вы поняли 💩</p>
+<p class="k"><b>Мышь</b> — прицел, <b>клик</b> — бросок<br><b>A / D</b> или <b>← →</b> — бегать<br><b>Esc</b> — пауза, <b>M</b> — звук</p>
+<p class="t"><b>Коснитесь</b> места, куда бросить<br>Держите <b>◀ ▶</b>, чтобы бегать</p>
+<p>Рыжий кот — 10, серый (быстрый) — 20,<br>золотой — 50 и +5 секунд. Серии попаданий дают множитель.</p><p>Попадите в нужное число котов и пройдите уровень.<br>Каждый 3-й уровень — <b>босс</b> 👑. Уворачивайтесь!</p></div>
+<button id="go">Играть</button><br><button id="again">Начать с 1 уровня</button></div></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), cv=$("c");
+const gl=cv.getContext("webgl",{antialias:true});
+if(!gl){$("msg").textContent="Браузер не поддерживает WebGL. Откройте файл в Edge или Chrome.";$("go").remove();throw 0}
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+const pr=gl.createProgram();
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec3 p,n;uniform mat4 vp,m;varying vec3 N;varying float d;
+void main(){vec4 w=m*vec4(p,1.);N=mat3(m)*(n/vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz)));gl_Position=vp*w;d=gl_Position.w;}`));
+gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec3 col;varying vec3 N;varying float d;
+void main(){float l=.55+.5*max(dot(normalize(N),normalize(vec3(.4,1.,.6))),0.);gl_FragColor=vec4(mix(col*l,vec3(.56,.82,1.),clamp((d-24.)/30.,0.,1.)),1.);}`));
+gl.linkProgram(pr);gl.useProgram(pr);
+const aP=gl.getAttribLocation(pr,"p"),aN=gl.getAttribLocation(pr,"n"),uVP=gl.getUniformLocation(pr,"vp"),uM=gl.getUniformLocation(pr,"m"),uC=gl.getUniformLocation(pr,"col");
+gl.enableVertexAttribArray(aP);gl.enableVertexAttribArray(aN);gl.enable(gl.DEPTH_TEST);
+function mesh(v){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);return{b,n:v.length/6}}
+function grid(U,V,f){const v=[];for(let i=0;i<U;i++)for(let j=0;j<V;j++)for(const[a,b]of[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])v.push(...f((i+a)/U,(j+b)/V));return mesh(v)}
+const TAU=Math.PI*2;
+const SPH=grid(16,10,(u,v)=>{const a=u*TAU,b=v*Math.PI,x=Math.sin(b)*Math.cos(a),y=Math.cos(b),z=Math.sin(b)*Math.sin(a);return[x,y,z,x,y,z]});
+const CONE=grid(14,1,(u,v)=>{const a=u*TAU,x=Math.cos(a),z=Math.sin(a),r=1-v;return[x*r,v*2-1,z*r,x,.5,z]});
+const CYL=grid(14,1,(u,v)=>{const a=u*TAU,x=Math.cos(a),z=Math.sin(a);return[x,v*2-1,z,x,0,z]});
+const BOX=(()=>{const v=[];for(let a=0;a<3;a++)for(const s of[-1,1])for(const[i,j]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){const p=[0,0,0],n=[0,0,0];p[a]=s;p[(a+1)%3]=i;p[(a+2)%3]=j;n[a]=s;v.push(...p,...n)}return mesh(v)})();
+// матрицы (по столбцам)
+function mul(a,b){const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+const T=(x,y,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];
+const S=(x,y,z)=>[x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1];
+const RX=a=>[1,0,0,0,0,Math.cos(a),Math.sin(a),0,0,-Math.sin(a),Math.cos(a),0,0,0,0,1];
+const RY=a=>[Math.cos(a),0,-Math.sin(a),0,0,1,0,0,Math.sin(a),0,Math.cos(a),0,0,0,0,1];
+const RZ=a=>[Math.cos(a),Math.sin(a),0,0,-Math.sin(a),Math.cos(a),0,0,0,0,1,0,0,0,0,1];
+function draw(me,m,c){gl.bindBuffer(gl.ARRAY_BUFFER,me.b);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(aN,3,gl.FLOAT,false,24,12);gl.uniformMatrix4fv(uM,false,m);gl.uniform3fv(uC,c);gl.drawArrays(gl.TRIANGLES,0,me.n)}
+function part(base,me,c,p,s,rx=0,rz=0){let m=mul(base,T(...p));if(rx)m=mul(m,RX(rx));if(rz)m=mul(m,RZ(rz));draw(me,mul(m,S(...s)),c)}
+// камера
+const EYE=[0,8.5,13],AT=[0,0,-1];
+const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const F=norm(AT.map((v,i)=>v-EYE[i])),R=norm(cross(F,[0,1,0])),U=cross(R,F);
+let W=1,H=1,tan=.45,VP;
+function resize(){W=innerWidth;H=innerHeight;const d=Math.min(devicePixelRatio||1,2);cv.width=W*d;cv.height=H*d;gl.viewport(0,0,cv.width,cv.height);
+ const a=W/H;tan=Math.max(.45,.58/a);
+ const view=[R[0],U[0],-F[0],0,R[1],U[1],-F[1],0,R[2],U[2],-F[2],0,-dot(R,EYE),-dot(U,EYE),dot(F,EYE),1];
+ const n=.5,f=90,proj=[1/(tan*a),0,0,0,0,1/tan,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0];
+ VP=mul(proj,view);gl.uniformMatrix4fv(uVP,false,VP)}
+addEventListener("resize",resize);resize();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a);
+let aim=[0,-2];
+function setAim(e){const x=(e.clientX/W*2-1)*tan*W/H,y=(1-e.clientY/H*2)*tan,d=F.map((v,i)=>v+R[i]*x+U[i]*y);
+ const t=d[1]<-.02?-EYE[1]/d[1]:60;aim=[clamp(EYE[0]+d[0]*t,-13,13),clamp(EYE[2]+d[2]*t,-9,4.5)]}
+// звук
+let ac,mute=false;
+function tone(f1,f2,dur,type="sine",vol=.18){if(mute)return;ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur)}
+function sound(){mute=!mute;$("so").textContent=mute?"🔇":"🔊"}
+// состояние
+let state="menu",score=0,time=60,combo=0,best=0,cool=0,spawn=0,clock=0,cats=[],poops=[],splats=[];
+try{best=+localStorage.getItem("dogBest")||0}catch(e){}
+const dog={x:0,z:5.3,face:Math.PI,throwT:0,run:0};
+const keys={};
+// Telegram Mini App
+const tg=window.Telegram&&window.Telegram.WebApp,inTg=!!(tg&&tg.platform&&tg.platform!=="unknown");
+const haptic=k=>{if(inTg&&tg.isVersionAtLeast("6.1"))tg.HapticFeedback.impactOccurred(k)};
+if(inTg){tg.ready();tg.expand();
+ if(tg.isVersionAtLeast("6.1")){tg.setHeaderColor("#3a2a1e");tg.setBackgroundColor("#8fd0ff")}
+ if(tg.isVersionAtLeast("7.7"))tg.disableVerticalSwipes();
+ tg.onEvent("viewportChanged",resize);tg.onEvent("deactivated",()=>pause())}
+function hud(){const inB=!!boss;$("goal").textContent="Уровень "+level+(inB?" · "+boss.name+"  "+"❤".repeat(Math.max(lives,0)):" · Коты: "+hits+"/"+need);
+ $("bar").style.display=inB?"block":"none";if(inB)$("hp").style.width=Math.max(boss.hp,0)/boss.max*100+"%";$("score").textContent="Очки: "+score+(combo>1?"  🔥×"+Math.min(combo,5):"");$("time").textContent="⏱ "+Math.ceil(time);$("best").textContent="Рекорд: "+best}
+function start(){score=0;level=1;startLevel()}
+function play(){state="play";$("screen").style.display="none";hud()}
+function show(title,html,btn){$("screen").style.display="flex";document.querySelector("h1").textContent=title;$("msg").innerHTML=html;$("go").textContent=btn}
+function pause(){if(state==="play"){state="pause";$("again").style.display="none";show("Пауза","<p>Коты подождут.</p>","Продолжить")}}
+if(matchMedia("(pointer:coarse)").matches)document.body.classList.add("touch");
+addEventListener("pointerdown",e=>{if(e.pointerType==="touch")document.body.classList.add("touch")});
+for(const[id,key]of[["l","ArrowLeft"],["r","ArrowRight"]]){const b=$(id);
+ b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[key]=1});
+ for(const ev of["pointerup","pointercancel","lostpointercapture"])b.addEventListener(ev,()=>keys[key]=0)}
+$("so").onclick=sound;$("pa").onclick=pause;
+addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()});
+$("go").onclick=()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}$("go").blur();if(state==="pause")play();else if(state==="next"){level++;startLevel()}else if(state==="fail"){score=startScore;startLevel()}else start()};
+$("again").onclick=()=>{$("again").blur();start()};
+addEventListener("keydown",e=>{keys[e.code]=1;if(e.code==="Escape"||e.code==="KeyP")state==="pause"?play():pause();if(e.code==="KeyM")sound()});
+addEventListener("keyup",e=>keys[e.code]=0);
+addEventListener("blur",()=>{for(const k in keys)keys[k]=0;pause()});
+cv.addEventListener("pointermove",setAim);
+cv.addEventListener("pointerdown",e=>{setAim(e);if(state!=="play"||cool>0||e.button)return;cool=.35;dog.throwT=.3;
+ const from=[dog.x,1.2,dog.z],to=[aim[0],.2,aim[1]],dist=Math.hypot(to[0]-from[0],to[2]-from[2]);
+ poops.push({from,to,t:0,dur:.35+dist*.025,h:1.5+dist*.12,p:from.slice()});dog.face=Math.atan2(to[0]-from[0],to[2]-from[2]);tone(300,700,.15,"triangle")});
+function addCat(){const r=Math.random(),k=r<.08?{c:[1,.8,.1],v:6,pts:50,bonus:5}:r<.35?{c:[.55,.57,.62],v:4.5,pts:20}:{c:[.95,.55,.18],v:2.6,pts:10};
+ const dir=Math.random()<.5?1:-1;cats.push({...k,dir,x:-15*dir,z:rnd(-7,2.5),hit:0,jump:0,ph:rnd(0,9)})}
+function pop(x,y,z,text){const c=[0,1,2,3].map(r=>VP[r]*x+VP[4+r]*y+VP[8+r]*z+VP[12+r]),d=document.createElement("div");d.className="pop";d.textContent=text;
+ d.style.left=clamp((c[0]/c[3]+1)/2*W,90,W-90)+"px";d.style.top=(1-c[1]/c[3])/2*H+"px";document.body.append(d);setTimeout(()=>d.remove(),900)}
+function land(o){if(boss&&boss.hp>0&&Math.hypot(boss.x-o.to[0],boss.z+.4-o.to[2])<2.1){boss.hp--;haptic("heavy");boss.flash=.15;combo++;const g=15*Math.min(combo,5);score+=g;pop(boss.x,4,boss.z,"ШЛЁП! +"+g);tone(900,350,.3,"sawtooth",.12);
+  if(boss.hp<=0){score+=200*tier();boss.dir=boss.x<0?-1:1;balls=[];banner("Босс побеждён! +"+200*tier())}
+  hud();return}
+ const cat=cats.find(c=>!c.hit&&Math.hypot(c.x+c.dir*.2-o.to[0],c.z-o.to[2])<1.15);
+ if(cat){haptic("medium");combo++;hits++;cat.hit=1;cat.jump=0;const g=cat.pts*Math.min(combo,5);score+=g;if(cat.bonus)time+=cat.bonus;pop(cat.x,2,cat.z,"ШЛЁП! +"+g+(cat.bonus?" +5с":""));tone(900,350,.4,"sawtooth",.12);tone(120,40,.2,"square")}
+ else{combo=0;tone(150,50,.18,"square",.1)}
+ splats.push({x:o.to[0],z:o.to[2],t:6,a:rnd(0,6)});hud()}
+function update(dt){
+ time-=dt;cool-=dt;dog.throwT-=dt;
+ const mv=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
+ const lim=Math.min(9,tan*W/H*11-(document.body.classList.contains("touch")?2:.8));dog.x=clamp(dog.x+mv*8*dt,-lim,lim);
+ if(mv){dog.run+=dt*16;dog.face=mv*Math.PI/2}else{dog.run=0;if(dog.throwT<=0)dog.face=Math.atan2(aim[0]-dog.x,aim[1]-dog.z)}
+ if(!boss&&(spawn-=dt)<=0){addCat();cats[cats.length-1].v*=Math.min(1+(level-1)*.08,2);spawn=rnd(.6,1.5)}
+ for(const c of cats){c.ph+=dt*c.v*3;if(c.hit){c.jump+=dt;c.x+=c.dir*11*dt}else c.x+=c.dir*c.v*dt}
+ cats=cats.filter(c=>Math.abs(c.x)<=16);
+ for(const o of poops){o.t+=dt/o.dur;const t=Math.min(o.t,1);o.p=o.from.map((v,i)=>v+(o.to[i]-v)*t);o.p[1]+=o.h*4*t*(1-t);if(o.t>=1)land(o)}
+ poops=poops.filter(o=>o.t<1);
+ for(const s of splats)s.t-=dt;splats=splats.filter(s=>s.t>0);
+ if(boss)updateBoss(dt);if(state!=="play")return;updateBalls(dt);
+ if(!boss&&hits>=need){if(isBoss())callBoss();else{finish(true);return}}
+ const won=boss&&boss.hp<=0;
+ if(lives<=0&&!won){finish(false,"Босс победил!");return}
+ if(time<=0&&!won){time=0;finish(false,"Время вышло!");return}
+ time=Math.max(time,0);
+ hud()}
+// уровни и боссы
+let level=1,hits=0,need=0,lives=3,hurt=0,boss=null,balls=[],startScore=0;
+const BOSSES=[["Барсик Толстый",[.95,.55,.18]],["Мурка Грозная",[.5,.45,.65]],["Чёрный Лорд",[.32,.3,.36]],["Снежный Царь",[.92,.92,.95]]];
+const isBoss=()=>level%3===0,tier=()=>Math.floor(level/3),limX=()=>Math.min(8,tan*W/H*11-2.5);
+function banner(text){const d=document.createElement("div");d.className="pop banner";d.textContent=text;d.style.left="50%";document.body.append(d);setTimeout(()=>d.remove(),2000)}
+function startLevel(){startScore=score;hits=0;need=isBoss()?5:Math.min(5+level,15);time=45;combo=0;lives=3;hurt=0;cool=0;boss=null;balls=[];cats=[];poops=[];splats=[];spawn=0;dog.x=0;
+ for(const k in keys)keys[k]=0;play();banner("Уровень "+level)}
+function callBoss(){const[name,c]=BOSSES[(tier()-1)%BOSSES.length],hp=6+tier()*2;cats=[];time=60;
+ boss={name,c,hp,max:hp,x:-12,z:-3.5,dir:1,v:Math.min(1.8+tier()*.5,4.5),ph:0,hit:0,jump:0,s:2.3,flash:0,wait:2.5,face:0,boss:1};banner("👑 "+name+"!");tone(200,70,.8,"sawtooth",.2)}
+function finish(win,why){const rec=score>best;if(rec){best=score;try{localStorage.setItem("dogBest",best)}catch(e){}}
+ state=win?"next":"fail";balls=[];hud();
+ show(win?"Уровень "+level+" пройден!":why,"<p>Счёт: <b>"+score+"</b></p><p>"+(rec?"🏆 Новый рекорд!":"Рекорд: "+best)+"</p>"+(win&&(level+1)%3===0?"<p>Впереди босс 👑</p>":""),win?"Уровень "+(level+1):"Повторить уровень "+level);
+ $("again").style.display=win?"none":"inline-block"}
+function updateBoss(dt){const b=boss,lim=limX();b.ph+=dt*b.v*3;b.flash-=dt;
+ if(b.hp<=0){b.jump+=dt;b.x+=b.dir*9*dt;if(Math.abs(b.x)>18){boss=null;finish(true)}return}
+ b.x+=b.dir*b.v*dt;if(b.x>lim)b.dir=-1;if(b.x<-lim)b.dir=1;b.face=Math.atan2(dog.x-b.x,dog.z-b.z);
+ if((b.wait-=dt)<=0){b.wait=Math.max(2-tier()*.25,.9);balls.push({x0:b.x,z0:b.z+1.8,x:dog.x,t:0,dur:Math.max(1.35-tier()*.08,.95)});tone(500,150,.25,"sawtooth",.1)}}
+function updateBalls(dt){hurt-=dt;
+ for(const o of balls){o.t+=dt/o.dur;if(o.t>=1&&hurt<=0&&Math.abs(dog.x-o.x)<1.1){lives--;haptic("rigid");hurt=1;combo=0;pop(dog.x,2,dog.z,"Ой! −❤");tone(400,80,.35,"square")}}
+ balls=balls.filter(o=>o.t<1)}
+// модели
+const BK=[.09,.085,.1],WH=[1,1,1],PINK=[1,.45,.55],PO=[.36,.21,.07],SH=[.25,.45,.2];
+function shadow(x,z,r){part(T(x,.01,z),SPH,SH,[0,0,0],[r,.012,r])}
+function poop(m){part(m,SPH,PO,[0,0,0],[.32,.16,.32]);part(m,SPH,PO,[0,.17,0],[.23,.14,.23]);part(m,CONE,PO,[0,.38,0],[.15,.17,.15],0,.25)}
+function drawDog(){const m=mul(T(dog.x,Math.abs(Math.sin(dog.run))*.15,dog.z),RY(dog.face));shadow(dog.x,dog.z,.8);
+ part(m,SPH,BK,[0,.72,-.1],[.48,.45,.75]);part(m,SPH,BK,[0,1.3,.6],[.48,.45,.44]);part(m,SPH,BK,[0,1.18,.98],[.22,.19,.24]);
+ part(m,SPH,[.02,.02,.02],[0,1.24,1.22],[.09,.07,.07]);part(m,SPH,PINK,[0,1.02,1.08],[.09,.04,.14]);
+ for(const s of[-1,1]){part(m,SPH,WH,[s*.19,1.43,.95],[.11,.12,.08]);part(m,SPH,BK,[s*.19,1.43,1.02],[.06,.07,.04]);
+  part(m,CONE,BK,[s*.3,1.76,.5],[.17,.27,.12],0,-s*.35);
+  for(const z of[-.55,.35]){const a=Math.sin(dog.run+(s*z>0?0:Math.PI))*.6*(dog.run?1:0);part(mul(m,mul(T(s*.28,.55,z),RX(a))),CYL,BK,[0,-.27,0],[.13,.28,.13]);part(mul(m,mul(T(s*.28,.55,z),RX(a))),SPH,BK,[0,-.5,.07],[.15,.1,.2])}}
+ part(m,SPH,[.85,.1,.1],[0,1,.45],[.36,.1,.32]);
+ part(mul(m,mul(T(0,.95,-.75),RZ(Math.sin(clock*9)*.5))),CONE,BK,[0,.3,-.1],[.11,.38,.11],-.4)}
+function drawCat(c){const sc=c.s||1;const y=c.hit?Math.abs(Math.sin(c.jump*7))*1.5:Math.abs(Math.sin(c.ph))*.06,m=mul(mul(T(c.x,y,c.z),RY(c.boss&&c.hp>0?c.face:c.dir*Math.PI/2)),S(sc,sc,sc)),k=c.flash>0?[1,1,1]:c.c,d=k.map(v=>v*.7);shadow(c.x,c.z,.75*sc);
+ part(m,SPH,k,[0,.65,-.1],[.38,.36,.72]);part(m,SPH,k,[0,1.05,.65],[.38,.34,.33]);part(m,SPH,PINK,[0,.99,.98],[.06,.045,.04]);
+ for(const z of[-.45,-.15,.15])part(m,SPH,d,[0,.75,z],[.39,.3,.07]);
+ for(const s of[-1,1]){part(m,CONE,k,[s*.22,1.42,.62],[.14,.2,.1],0,-s*.2);part(m,SPH,c.hit?WH:c.boss?[1,.15,.1]:[.45,.9,.2],[s*.15,1.12,.93],c.hit?[.11,.12,.06]:[.08,.08,.05]);part(m,SPH,BK,[s*.15,1.12,.99],[.025,c.hit?.03:.065,.02]);
+  for(const z of[-.6,.3])part(mul(m,mul(T(s*.22,.5,z),RX(Math.sin(c.ph+(s*z>0?0:Math.PI))*.6))),CYL,k,[0,-.25,0],[.1,.26,.1])}
+ part(m,CYL,k,[0,1.18,-.83],[.09,.45,.09],-.35);part(m,SPH,d,[0,1.6,-.99],[.11,.11,.11]);
+ if(c.boss){const G=[1,.8,.1];part(m,CYL,G,[0,1.42,.65],[.2,.07,.2]);for(const x of[-.13,0,.13])part(m,CONE,G,[x,1.57,.65],[.07,.11,.07])}
+ if(c.hit||c.boss&&c.hp<=0)poop(mul(m,T(0,c.boss?1.7:1.4,.6)))}
+function scene(){gl.clearColor(.56,.82,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const I=T(0,0,0);
+ part(I,BOX,[.42,.72,.3],[0,-.55,-6],[40,.5,22]);
+ part(I,BOX,[.72,.68,.6],[0,-.04,-2.5],[40,.04,1.1]);
+ for(let x=-21;x<=21;x+=1.4){part(I,BOX,[.95,.9,.8],[x,.9,-11],[.45,.9,.12]);part(I,CONE,[.95,.9,.8],[x,2.05,-11],[.55,.3,.14])}
+ [[-17,[.9,.45,.35]],[-6,[.98,.82,.45]],[6,[.55,.65,.9]],[17,[.75,.55,.8]]].forEach(([x,c])=>{part(I,BOX,c,[x,2.2,-17],[3.6,2.2,2]);part(mul(T(x,5.6,-17),RY(Math.PI/4)),CONE,[.6,.25,.2],[0,0,0],[4.6,1.3,4.6]);for(const s of[-1.7,1.7])part(I,BOX,[.6,.85,1],[x+s,2.6,-14.95],[.7,.7,.05])});
+ for(const x of[-12,0,12]){part(I,CYL,[.45,.3,.18],[x,1.5,-12.5],[.35,1.5,.35]);part(I,SPH,[.2,.55,.22],[x,3.8,-12.5],[1.8,1.6,1.5])}
+ for(let i=0;i<60;i++){const h=n=>Math.abs(Math.sin(i*n)*43758.5)%1,x=h(12.9)*30-15,z=h(78.2)*15-9;part(I,SPH,i%3?WH:[1,.85,.2],[x,.06,z],[.08,.06,.08])}
+ for(const s of splats){const k=Math.min(1,s.t);part(mul(T(s.x,.03,s.z),RY(s.a)),SPH,PO,[0,0,0],[.6*k,.03,.45*k]);part(T(s.x,0,s.z),SPH,PO,[.55*k,.03,.3],[.16*k,.03,.16*k]);part(T(s.x,.1,s.z),SPH,PO,[0,0,0],[.22*k,.14*k,.22*k])}
+ if(!(hurt>0&&Math.sin(clock*30)>0))drawDog();else shadow(dog.x,dog.z,.8);cats.forEach(drawCat);if(boss)drawCat(boss);
+ for(const o of balls){const t=Math.min(o.t,1),x=o.x0+(o.x-o.x0)*t,z=o.z0+(dog.z-o.z0)*t,y=2+(.7-2)*t+8*t*(1-t);part(T(x,y,z),SPH,[.45,.4,.36],[0,0,0],[.45,.42,.45]);shadow(x,z,.4);
+  for(let i=0;i<10;i++){const a=i/10*TAU;part(T(o.x+Math.cos(a)*1.1,.06,dog.z+Math.sin(a)*.8),SPH,[1,.85,.1],[0,0,0],[.11,.05,.11])}}
+ for(const o of poops){poop(mul(T(...o.p),RX(o.t*9)));shadow(o.p[0],o.p[2],.25)}
+ if(state==="play")for(let i=0;i<10;i++){const a=i/10*TAU+clock*2;part(T(aim[0]+Math.cos(a)*.75,.06,aim[1]+Math.sin(a)*.75),SPH,[1,.2,.15],[0,0,0],[.09,.05,.09])}}
+let last=0;
+function loop(t){const dt=Math.min((t-last)/1000||0,.05);last=t;if(state!=="pause")clock+=dt;if(state==="play")update(dt);scene();requestAnimationFrame(loop)}
+hud();requestAnimationFrame(loop);
+</script></body></html>
